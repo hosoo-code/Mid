@@ -24,12 +24,13 @@ export function extractPay(next: unknown): PayView {
   };
   const walk = (v: unknown, key = "") => {
     if (typeof v === "string") {
+      const str: string = v;
       if (/^data:image\//.test(v) || (/^[A-Za-z0-9+/=]{200,}$/.test(v) && /qr.*(image|png)/i.test(key))) {
         out.qrImage ??= v.startsWith("data:") ? v : `data:image/png;base64,${v}`;
       } else if (isUrl(v)) {
         if (IMG_URL.test(v) && /qr/i.test(key)) out.qrImage ??= v;
         else if (!IMG_KEY.test(key)) addLink(v);
-      } else if (/qr/i.test(key) && v.length > 20) out.qrText ??= v;
+      } else if (/qr/i.test(key) && str.length > 20) out.qrText ??= str;
     } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
     else if (v && typeof v === "object") {
       const o = v as Record<string, unknown>;
