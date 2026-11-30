@@ -29,7 +29,7 @@ export function extractPay(next: unknown): PayView {
       } else if (isUrl(v)) {
         if (IMG_URL.test(v) && /qr/i.test(key)) out.qrImage ??= v;
         else if (!IMG_KEY.test(key)) addLink(v);
-      } else if (/qr/i.test(key) && v.length > 20) out.qrText ??= v;
+      } else if (/qr/i.test(key) && (v as string).length > 20) out.qrText ??= (v as string);
     } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
     else if (v && typeof v === "object") {
       const o = v as Record<string, unknown>;
