@@ -10,7 +10,7 @@ export async function POST(req:Request){
   const {data:locked,error:lockError}=await db.rpc("start_payment_for_code",{p_code:data.code});
   if(lockError) throw lockError;
   if(!locked?.length) return NextResponse.json({error:"ID одоо төлбөр хүлээн авах боломжгүй байна."},{status:409});
-  const checkout=await createWireCheckout(data.amount,data.code);
+  let checkout;try{checkout=await createWireCheckout(data.amount,data.code)}catch(err){await db.from("payment_codes").update({status:"active"}).eq("code",data.code).eq("status","pending");throw err}
   const {error:updateError}=await db.from("payment_codes").update({wire_payment_intent_id:checkout.intentId}).eq("code",data.code).eq("status","pending");
   if(updateError) throw updateError;
   return NextResponse.json({url:checkout.checkoutUrl});

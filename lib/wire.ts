@@ -1,8 +1,9 @@
 const API = "https://api.wire.mn";
+import { randomUUID } from "crypto";
 function auth() {
   const key = process.env.WIRE_SECRET_KEY;
   if (!key) throw new Error("WIRE_SECRET_KEY тохируулаагүй байна");
-  return { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+  return { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": randomUUID() };
 }
 export async function createWireCheckout(amount: number, code: string) {
   const intentRes = await fetch(`${API}/v1/payment_intents`, {
