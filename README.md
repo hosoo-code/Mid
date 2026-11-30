@@ -33,7 +33,7 @@ Copy `.env.example` to `.env.local`, then fill:
 4. Subscribe to `payment_intent.succeeded`.
 5. Store the returned webhook signing secret `whsec_...` as `WIRE_WEBHOOK_SECRET`.
 6. Complete Wire's endpoint verification in the dashboard.
-7. The app creates a PaymentIntent and a hosted checkout session; do not call confirm separately. The hosted checkout page shows the enabled payment operators.
+7. The app creates a PaymentIntent, confirms it, and shows the QPay QR + bank app links from `next_action` (same flow as newidea). The client polls `/api/pay/status/[id]`; the webhook also completes the payment. There is no hosted checkout_sessions endpoint.
 
 ## 4. Run locally
 ```bash
