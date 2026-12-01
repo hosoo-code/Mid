@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
-import { Check, Copy, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Copy, LogOut, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 
 type Item = { id: string; code: string; amount: number; status: string; created_at: string };
 
@@ -13,6 +13,9 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function Admin() {
   const [items, setItems] = useState<Item[]>([]);
+  const [all, setAll] = useState<Item[]>([]);
+  const [q, setQ] = useState("");
+  const qRef = useRef("");
   const [amount, setAmount] = useState("10000");
   const [count, setCount] = useState("1");
   const [busy, setBusy] = useState(false);
@@ -27,12 +30,20 @@ export default function Admin() {
     return session.access_token;
   }
 
-  async function load() {
+  async function load(query = qRef.current) {
     const t = await token(); if (!t) return;
-    const r = await fetch("/api/admin/codes", { headers: { Authorization: `Bearer ${t}` } });
-    if (r.ok) setItems((await r.json()).items);
+    const r = await fetch(`/api/admin/codes?q=${encodeURIComponent(query)}`, { headers: { Authorization: `Bearer ${t}` } });
+    if (!r.ok || query !== qRef.current) return; // хуучин хайлтын хариуг орхино
+    const list: Item[] = (await r.json()).items;
+    setItems(list);
+    if (!query) setAll(list); // статистик хайлтаас хамаарахгүй
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(""); }, []);
+  useEffect(() => {
+    qRef.current = q.trim();
+    const h = setTimeout(() => load(qRef.current), 300);
+    return () => clearTimeout(h);
+  }, [q]);
 
   function showToast(text: string) {
     setToast(text);
@@ -75,14 +86,14 @@ export default function Admin() {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
       body: JSON.stringify({ id: i.id }),
     });
-    if (r.ok) { setItems(prev => prev.filter(x => x.id !== i.id)); showToast("Устгагдлаа"); }
+    if (r.ok) { setItems(prev => prev.filter(x => x.id !== i.id)); setAll(prev => prev.filter(x => x.id !== i.id)); showToast("Устгагдлаа"); }
     else showToast((await r.json()).error || "Устгахад алдаа гарлаа");
   }
 
   async function logout() { await createClient().auth.signOut(); router.replace("/admin/login"); }
 
-  const n = (s: string) => items.filter(i => i.status === s).length;
-  const paid = items.filter(i => i.status === "paid" || i.status === "used");
+  const n = (s: string) => all.filter(i => i.status === s).length;
+  const paid = all.filter(i => i.status === "paid" || i.status === "used");
   const revenue = paid.reduce((a, i) => a + Number(i.amount), 0);
 
   return (
@@ -98,7 +109,7 @@ export default function Admin() {
             <h1 style={{ margin: "0 0 6px", fontFamily: "Manrope" }}>Dashboard</h1>
             <span className="muted">ID болон төлбөрийн удирдлага</span>
           </div>
-          <button className="pill" onClick={load}><RefreshCw size={14} style={{ verticalAlign: "middle" }} /> Шинэчлэх</button>
+          <button className="pill" onClick={() => load()}><RefreshCw size={14} style={{ verticalAlign: "middle" }} /> Шинэчлэх</button>
         </div>
 
         <div className="stats">
@@ -121,6 +132,11 @@ export default function Admin() {
 
           <div className="card panel">
             <h2>Үүсгэсэн ID-ууд <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>({items.length})</span></h2>
+            <div style={{ position: "relative", margin: "12px 0" }}>
+              <Search size={16} style={{ position: "absolute", left: 12, top: 15, opacity: 0.6 }} />
+              <input className="input" style={{ paddingLeft: 36, paddingRight: 36 }} placeholder="ID эсвэл дүнгээр хайх (жишээ: E74B, 10000)" value={q} onChange={e => setQ(e.target.value)} />
+              {q && <button type="button" onClick={() => setQ("")} aria-label="Цэвэрлэх" style={{ position: "absolute", right: 8, top: 8, background: "none", border: 0, color: "inherit", padding: 6 }}><X size={16} /></button>}
+            </div>
             <div className="idList">
               {items.map(i => (
                 <div className="idRow" key={i.id}>
@@ -140,7 +156,7 @@ export default function Admin() {
                   </div>
                 </div>
               ))}
-              {!items.length && <p className="muted">Одоогоор ID үүсээгүй байна.</p>}
+              {!items.length && <p className="muted">{q ? "Хайлтад тохирох ID олдсонгүй." : "Одоогоор ID үүсээгүй байна."}</p>}
             </div>
           </div>
         </div>

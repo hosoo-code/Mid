@@ -9,34 +9,29 @@ export async function POST(req: Request) {
     if (typeof code !== "string") return NextResponse.json({ error: "ID буруу байна." }, { status: 400 });
     const db = adminDb();
 
-    // Хаагдсан/орхигдсон төлбөрийн оролдлого (10+ минут) → ID-г дахин ашиглах боломжтой болгоно
-    const stale = new Date(Date.now() - 11 * 60 * 1000).toISOString();
-    await db.from("payment_codes").update({ status: "active" }).eq("code", code.trim().toUpperCase()).eq("status", "pending").lt("updated_at", stale);
-
-    const { data, error } = await db
-      .from("payment_codes")
-      .select("id,code,amount,status,expires_at")
-      .eq("code", code.trim().toUpperCase())
-      .maybeSingle();
-    if (error) throw error;
-    if (!data || data.status !== "active" || (data.expires_at && new Date(data.expires_at) < new Date()))
-      return NextResponse.json({ error: "Энэ ID ашиглах боломжгүй байна." }, { status: 404 });
-
-    const { data: locked, error: lockError } = await db.rpc("start_payment_for_code", { p_code: data.code });
+    const upper = code.trim().toUpperCase();
+    // Нэг rpc-ээр шалгаад түгжинэ (өмнөх select + rpc-г нэгтгэсэн)
+    let { data: locked, error: lockError } = await db.rpc("start_payment_for_code", { p_code: upper });
     if (lockError) throw lockError;
-    if (!locked?.length) return NextResponse.json({ error: "ID одоо төлбөр хүлээн авах боломжгүй байна." }, { status: 409 });
+    if (!locked?.length) {
+      // Хаагдсан/орхигдсон оролдлого (11+ минут) байвал чөлөөлж дахин оролдоно
+      const stale = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+      const { data: freed } = await db.from("payment_codes").update({ status: "active" }).eq("code", upper).eq("status", "pending").lt("updated_at", stale).select("id");
+      if (freed?.length) ({ data: locked, error: lockError } = await db.rpc("start_payment_for_code", { p_code: upper }));
+      if (lockError) throw lockError;
+    }
+    if (!locked?.length) return NextResponse.json({ error: "Энэ ID ашиглах боломжгүй эсвэл төлбөр хүлээгдэж байна." }, { status: 409 });
+    const data = locked[0] as { code: string; amount: number };
 
     try {
       const attempt = randomUUID();
       const created = await wireCreateIntent(Number(data.amount), data.code, `create-${attempt}`);
-      // Webhook түрүүлж ирсэн ч intent id олдохын тулд confirm-оос ӨМНӨ хадгална
-      const { error: updateError } = await db
-        .from("payment_codes")
-        .update({ wire_payment_intent_id: created.id })
-        .eq("code", data.code)
-        .eq("status", "pending");
-      if (updateError) throw updateError;
-      const pi = await wireConfirmIntent(created.id, `confirm-${attempt}`);
+      // DB-д хадгалах ба Wire confirm-ийг зэрэг хийнэ (хэрэглэгч төлөхөөс өмнө webhook ирэхгүй тул аюулгүй)
+      const [saved, pi] = await Promise.all([
+        db.from("payment_codes").update({ wire_payment_intent_id: created.id }).eq("code", data.code).eq("status", "pending"),
+        wireConfirmIntent(created.id, `confirm-${attempt}`),
+      ]);
+      if (saved.error) throw saved.error;
       return NextResponse.json({
         intentId: pi.id,
         amount: data.amount,
