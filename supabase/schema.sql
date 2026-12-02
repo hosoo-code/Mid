@@ -90,3 +90,6 @@ end $$;
 grant execute on function public.create_payment_codes(bigint,integer) to service_role;
 grant execute on function public.start_payment_for_code(text) to service_role;
 grant execute on function public.complete_payment_by_wire_intent(text,text) to service_role;
+
+-- Хэрэглэгчийн оруулсан гүйлгээний утга
+alter table public.payment_codes add column if not exists note text;

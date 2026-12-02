@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 import { Check, Copy, LogOut, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 
-type Item = { id: string; code: string; amount: number; status: string; created_at: string };
+type Item = { id: string; code: string; amount: number; status: string; created_at: string; note?: string | null };
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Идэвхтэй", pending: "Хүлээгдэж байна", paid: "Төлөгдсөн",
@@ -134,7 +134,7 @@ export default function Admin() {
             <h2>Үүсгэсэн ID-ууд <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>({items.length})</span></h2>
             <div style={{ position: "relative", margin: "12px 0" }}>
               <Search size={16} style={{ position: "absolute", left: 12, top: 15, opacity: 0.6 }} />
-              <input className="input" style={{ paddingLeft: 36, paddingRight: 36 }} placeholder="ID эсвэл дүнгээр хайх (жишээ: E74B, 10000)" value={q} onChange={e => setQ(e.target.value)} />
+              <input className="input" style={{ paddingLeft: 36, paddingRight: 36 }} placeholder="ID, гүйлгээний утга эсвэл дүнгээр хайх" value={q} onChange={e => setQ(e.target.value)} />
               {q && <button type="button" onClick={() => setQ("")} aria-label="Цэвэрлэх" style={{ position: "absolute", right: 8, top: 8, background: "none", border: 0, color: "inherit", padding: 6 }}><X size={16} /></button>}
             </div>
             <div className="idList">
@@ -142,6 +142,7 @@ export default function Admin() {
                 <div className="idRow" key={i.id}>
                   <div className="idMain">
                     <div className="code">{i.code}</div>
+                    {i.note && <div style={{ fontSize: 13, margin: "2px 0" }}>{i.note}</div>}
                     <div className="idMeta">
                       <b>{Number(i.amount).toLocaleString("mn-MN")}₮</b>
                       <span className={`tag tag-${i.status}`}>{STATUS_LABEL[i.status] || i.status}</span>

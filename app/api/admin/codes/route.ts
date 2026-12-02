@@ -3,12 +3,12 @@ async function isAdmin(req:Request){const auth=req.headers.get("authorization");
 export async function GET(req:Request){
   if(!await isAdmin(req))return NextResponse.json({error:"Unauthorized"},{status:401});
   // ?q= : ID (хэсэгчлэн) эсвэл дүнгээр хайна. Зөвхөн үсэг, тоо, "-" үлдээж filter-д аюулгүй болгоно.
-  const q=(new URL(req.url).searchParams.get("q")||"").trim().replace(/[^A-Za-z0-9-]/g,"");
-  let query=adminDb().from("payment_codes").select("id,code,amount,status,created_at").order("created_at",{ascending:false}).limit(200);
+  const q=(new URL(req.url).searchParams.get("q")||"").trim().replace(/[^\p{L}\p{N}\s-]/gu,"");
+  let query=adminDb().from("payment_codes").select("*").order("created_at",{ascending:false}).limit(200);
   if(q){
     const digits=q.replace(/\D/g,"");
     const isAmount=/^\d+$/.test(q)&&digits.length<=12;
-    query=query.or(isAmount?`code.ilike.%${q}%,amount.eq.${digits}`:`code.ilike.%${q}%`);
+    query=query.or(isAmount?`code.ilike.%${q}%,note.ilike.%${q}%,amount.eq.${digits}`:`code.ilike.%${q}%,note.ilike.%${q}%`);
   }
   const {data,error}=await query;
   if(error)return NextResponse.json({error:error.message},{status:500});

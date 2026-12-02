@@ -41,7 +41,7 @@ async function wire<T>(method: "GET" | "POST", path: string, body?: unknown, ide
   return json as T;
 }
 
-export const wireCreateIntent = (amount: number, code: string, idemKey: string) => {
+export const wireCreateIntent = (amount: number, code: string, idemKey: string, note?: string) => {
   const ops = process.env.WIRE_OPERATORS?.split(",").map((s) => s.trim()).filter(Boolean);
   return wire<WireIntent>(
     "POST",
@@ -49,8 +49,8 @@ export const wireCreateIntent = (amount: number, code: string, idemKey: string) 
     {
       amount, // бүтэн төгрөг: 10000 = 10,000₮
       currency: "MNT",
-      description: `${process.env.PAYMENT_DESCRIPTION || "IDPAY"} ${code}`,
-      metadata: { access_code: code },
+      description: `${note ? note + " " : (process.env.PAYMENT_DESCRIPTION || "IDPAY") + " "}${code}`,
+      metadata: { access_code: code, ...(note ? { note } : {}) },
       ...(ops?.length ? { allowed_operators: ops } : {}),
     },
     idemKey

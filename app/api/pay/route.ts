@@ -8,6 +8,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const db = adminDb();
     let upper: string;
+    let note = "";
     if (body.amount !== undefined) {
       // Хэрэглэгч өөрөө дүнгээ оруулж төлөх: SELF- угтвартай шинэ ID үүсгээд ердийн урсгалаар явна
       const amount = Number(body.amount);
@@ -15,8 +16,12 @@ export async function POST(req: Request) {
       const max = Number(process.env.MAX_CUSTOM_AMOUNT || 10000000);
       if (!Number.isInteger(amount) || amount < min || amount > max)
         return NextResponse.json({ error: `Дүн ${min.toLocaleString("en-US")}₮ - ${max.toLocaleString("en-US")}₮ хооронд байх ёстой.` }, { status: 400 });
+      note = typeof body.note === "string" ? body.note.trim().slice(0, 60) : "";
+      if (!note) return NextResponse.json({ error: "Гүйлгээний утгаа оруулна уу." }, { status: 400 });
       upper = `SELF-${randomBytes(5).toString("hex").toUpperCase()}`;
-      const { error: insErr } = await db.from("payment_codes").insert({ code: upper, amount, status: "active" });
+      let { error: insErr } = await db.from("payment_codes").insert({ code: upper, amount, status: "active", note });
+      // "note" багана алга бол (schema шинэчлээгүй) утгагүйгээр үргэлжлүүлнэ — утга Wire-д хадгалагдана
+      if (insErr && /note/i.test(insErr.message)) ({ error: insErr } = await db.from("payment_codes").insert({ code: upper, amount, status: "active" }));
       if (insErr) throw insErr;
     } else {
       if (typeof body.code !== "string") return NextResponse.json({ error: "ID буруу байна." }, { status: 400 });
@@ -38,7 +43,7 @@ export async function POST(req: Request) {
 
     try {
       const attempt = randomUUID();
-      const created = await wireCreateIntent(Number(data.amount), data.code, `create-${attempt}`);
+      const created = await wireCreateIntent(Number(data.amount), data.code, `create-${attempt}`, note || undefined);
       // DB-д хадгалах ба Wire confirm-ийг зэрэг хийнэ (хэрэглэгч төлөхөөс өмнө webhook ирэхгүй тул аюулгүй)
       const [saved, pi] = await Promise.all([
         db.from("payment_codes").update({ wire_payment_intent_id: created.id }).eq("code", data.code).eq("status", "pending"),
