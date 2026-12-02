@@ -1,15 +1,28 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { adminDb } from "@/lib/supabase/server";
 import { WireError, wireConfirmIntent, wireCreateIntent } from "@/lib/wire";
 
 export async function POST(req: Request) {
   try {
-    const { code } = await req.json();
-    if (typeof code !== "string") return NextResponse.json({ error: "ID буруу байна." }, { status: 400 });
+    const body = await req.json();
     const db = adminDb();
+    let upper: string;
+    if (body.amount !== undefined) {
+      // Хэрэглэгч өөрөө дүнгээ оруулж төлөх: SELF- угтвартай шинэ ID үүсгээд ердийн урсгалаар явна
+      const amount = Number(body.amount);
+      const min = Number(process.env.MIN_CUSTOM_AMOUNT || 100);
+      const max = Number(process.env.MAX_CUSTOM_AMOUNT || 10000000);
+      if (!Number.isInteger(amount) || amount < min || amount > max)
+        return NextResponse.json({ error: `Дүн ${min.toLocaleString("en-US")}₮ - ${max.toLocaleString("en-US")}₮ хооронд байх ёстой.` }, { status: 400 });
+      upper = `SELF-${randomBytes(5).toString("hex").toUpperCase()}`;
+      const { error: insErr } = await db.from("payment_codes").insert({ code: upper, amount, status: "active" });
+      if (insErr) throw insErr;
+    } else {
+      if (typeof body.code !== "string") return NextResponse.json({ error: "ID буруу байна." }, { status: 400 });
+      upper = body.code.trim().toUpperCase();
+    }
 
-    const upper = code.trim().toUpperCase();
     // Нэг rpc-ээр шалгаад түгжинэ (өмнөх select + rpc-г нэгтгэсэн)
     let { data: locked, error: lockError } = await db.rpc("start_payment_for_code", { p_code: upper });
     if (lockError) throw lockError;
@@ -38,7 +51,7 @@ export async function POST(req: Request) {
         nextAction: pi.next_action ?? created.next_action ?? null,
       });
     } catch (err) {
-      await db.from("payment_codes").update({ status: "active", wire_payment_intent_id: null }).eq("code", data.code).eq("status", "pending");
+      await db.from("payment_codes").update({ status: data.code.startsWith("SELF-") ? "failed" : "active", wire_payment_intent_id: null }).eq("code", data.code).eq("status", "pending");
       throw err;
     }
   } catch (e: any) {

@@ -28,7 +28,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ status: "succeeded" });
     }
     if (pi.status === "canceled" || pi.status === "failed") {
-      await db.from("payment_codes").update({ status: "active", wire_payment_intent_id: null }).eq("wire_payment_intent_id", id).eq("status", "pending");
+      const reset = row.code.startsWith("SELF-") ? { status: "failed" } : { status: "active", wire_payment_intent_id: null };
+      await db.from("payment_codes").update(reset).eq("wire_payment_intent_id", id).eq("status", "pending");
       return NextResponse.json({ status: "failed" });
     }
   } catch (e) {

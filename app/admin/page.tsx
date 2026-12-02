@@ -34,7 +34,7 @@ export default function Admin() {
     const t = await token(); if (!t) return;
     const r = await fetch(`/api/admin/codes?q=${encodeURIComponent(query)}`, { headers: { Authorization: `Bearer ${t}` } });
     if (!r.ok || query !== qRef.current) return; // хуучин хайлтын хариуг орхино
-    const list: Item[] = (await r.json()).items;
+    const list: Item[] = ((await r.json()).items as Item[]).filter(i => !i.code.startsWith("SELF-") || i.status === "paid" || i.status === "used"); // төлөгдөөгүй өөрөө-төлөлтийг нууна
     setItems(list);
     if (!query) setAll(list); // статистик хайлтаас хамаарахгүй
   }

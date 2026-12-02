@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     if (typeof intentId !== "string") return NextResponse.json({ ok: false }, { status: 400 });
     const pi = await wireGetIntent(intentId);
     if (pi.status !== "succeeded") {
-      await adminDb().from("payment_codes").update({ status: "active" }).eq("wire_payment_intent_id", intentId).eq("status", "pending");
+      await adminDb().from("payment_codes").update({ status: "active" }).eq("wire_payment_intent_id", intentId).eq("status", "pending").not("code", "like", "SELF-%");
     }
     return NextResponse.json({ ok: true, status: pi.status });
   } catch (e) {
